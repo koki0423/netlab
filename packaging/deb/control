@@ -1,0 +1,13 @@
+Source: netlab
+Section: net
+Priority: optional
+Maintainer: NetLab project <koki0423@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Homepage: https://github.com/koki0423/netlab
+
+Package: netlab
+Architecture: amd64 arm64
+Depends: adduser, init-system-helpers, iproute2, systemd, ${misc:Depends}
+Description: Linux network emulator and monitoring interface
+ Monitor interfaces, record experiments and apply network impairment profiles
+ through a local Web UI and a separate systemd-managed agent.

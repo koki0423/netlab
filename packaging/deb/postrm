@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = purge ]; then
+    rm -f -- /etc/netlab/netlab.yaml
+fi
+
+#DEBHELPER#

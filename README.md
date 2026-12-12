@@ -2,6 +2,17 @@
 
 Linux ネットワークエミュレータ・監視ツールの開発版です。仕様は [netlab-design.md](netlab-design.md) を参照してください。
 
+## Debian・Ubuntu へのインストール
+
+[GitHub Releases](https://github.com/koki0423/netlab/releases) から、`dpkg --print-architecture` の結果（`amd64` または `arm64`）に合う `.deb` をダウンロードします。systemd を使うホストで、ダウンロード先から実行してください。以下はバージョン `0.1.0`、`amd64` の例です。
+
+```sh
+sudo apt install ./netlab_0.1.0_amd64.deb
+sudo -u netlab-web /usr/bin/netlabctl init-admin -config /etc/netlab/netlab.yaml -username admin
+```
+
+初回は管理者パスワードを端末で設定し、`http://127.0.0.1:8080` にログインします。Agent と Web は systemd サービスとして起動し、初期状態では NIC を監視します。更新時は新しい版の `.deb` を同じ方法でインストールします。[設定・更新・アンインストール](docs/operations.md#deb-パッケージの運用)
+
 ## 現在の実装状況
 
 Linux Agent が NIC 情報を収集し、認証済み Web UI で RX／TX の bps・pps と累積カウンターを表示します。通信品質制御の機能は既定で有効ですが、管理経路と対象 NIC の分離、対象の許可設定、復旧 journal、必要な権限が整うまで準備待ちです。ユーザーが設定を投入するまで通常の起動で通信制御は適用しません。実験記録および YAML によるシナリオの保存・実行・停止・指定間隔での観測と履歴を試験的に利用できます。既存の通信制御設定を開始状態とする場合には対応する組合せに制限があります。運用上の制限と復旧手順は [運用手順](docs/operations.md) を参照してください。

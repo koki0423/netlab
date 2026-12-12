@@ -1,0 +1,98 @@
+name: Release Debian packages
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deb-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: source
+        name: Check release tag
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build embedded Web UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Assemble packages
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends debhelper binutils
+          for arch in amd64 arm64; do
+            mkdir -p "bin/$arch"
+            GOARCH="$arch" go build -trimpath -o "bin/$arch/" ./cmd/netlab-agent ./cmd/netlab-web ./cmd/netlabctl
+            bash packaging/deb/build.sh "${GITHUB_REF_NAME#v}" "$arch" "bin/$arch" dist
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-packages
+          path: dist/*.deb
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb-packages
+          path: dist
+      - name: Publish both architectures on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILT_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$BUILT_COMMIT"
+          for arch in amd64 arm64; do
+            deb="dist/netlab_${version}_${arch}.deb"
+            test "$(dpkg-deb -f "$deb" Package)" = netlab
+            test "$(dpkg-deb -f "$deb" Version)" = "$version"
+            test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
+          done
+          if release=$(gh release view "$tag" --json isDraft,assets); then
+            if [[ $(jq -r .isDraft <<< "$release") == false ]]; then
+              for arch in amd64 arm64; do
+                jq -e --arg name "netlab_${version}_${arch}.deb" \
+                  'any(.assets[]; .name == $name and (.state | ascii_downcase) == "uploaded" and .size > 0)' <<< "$release"
+              done
+              exit 0
+            fi
+          else
+            gh release create "$tag" --draft --verify-tag --generate-notes --title "NetLab $tag"
+          fi
+          gh release upload "$tag" "dist/netlab_${version}_amd64.deb" "dist/netlab_${version}_arm64.deb" --clobber
+          gh release edit "$tag" --draft=false

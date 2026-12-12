@@ -63,6 +63,25 @@ Agent の異常終了後にソケットが残り、Web との通信が戻らな�
 
 Linux amd64／arm64 を対象とします。TC 制御の機能は既定で有効ですが、管理経路の分離・対象 NIC・journal・権限が未準備のときは準備待ちとなります。通常の起動で設定は自動投入しません。未確定操作の復旧が必要な場合は別途照合・復旧します。`control.enabled: false` は引き続き明示的な無効化です。IFB による受信制御、送受信の同時設定と Inline Bridge は試験機能です。
 
+## .deb パッケージの運用
+
+初回導入で専用アカウント `netlab-agent`、`netlab-web` と共有グループ `netlab-socket` を作成し、実際の UID・GID を `/etc/netlab/netlab.yaml` に書き込みます。管理 NIC の初期値は IPv4、次に IPv6 の既定経路から選び、どちらも使えなければ `lo` とします。複数の経路がある場合や起動時のネットワーク構成が変わる場合は、通信制御を有効にする前に `management_interface` を確認してください。Web の認証 DB と実験 DB は `/var/lib/netlab/` に保存します。
+
+```sh
+systemctl status netlab-agent.service netlab-web.service
+sudo journalctl -u netlab-agent -u netlab-web -b
+```
+
+パッケージは `/usr/bin/` に3コマンドを配置します。初期設定ではフロー取得は無効で、通信制御は準備待ちです。通信制御・フロー取得を使う場合は、以下の運用手順に従って専用 NIC を指定し、必要な systemd override を `/usr/share/netlab/examples/` から選んで配置します。同じ場所にパッケージの実行ファイルパス用の AppArmor プロファイル例があります。
+
+更新は実験を終了し、通信制御の解除・復旧を確認してから行います。新しい版を `sudo apt install ./netlab_<バージョン>_<アーキテクチャ>.deb` で導入するとサービスが再起動します。既存の設定、管理者、実験 DB を引き継ぎます。手動導入から移行する場合は旧サービスを停止し、`/etc/systemd/system/` にある既存の同名 unit と `/usr/local/bin/` の旧コマンドを確認してください。既存の設定ファイルを利用する場合は、サービスの UID・GID と DB の絶対パスを照合してください。
+
+`sudo apt remove netlab` はサービスとプログラムを取り除きます。`sudo apt purge netlab` は `/etc/netlab/netlab.yaml` も削除します。認証・実験 DB、Agent の復旧 journal、これらを所有するアカウントは保持されます。
+
+### リリースの作成
+
+`v1.2.3` のような `vMAJOR.MINOR.PATCH` 形式の新しいタグを push すると、GitHub Actions がタグのソースから Web UI と Linux 用の3コマンドをビルドします。両アーキテクチャのパッケージが揃うと、そのタグの GitHub Release に添付します。
+
 ## 準備
 
 1. リポジトリで `make build` を実行し、`bin/netlab-web`、`bin/netlab-agent`、`bin/netlabctl` を `/usr/local/bin` に配置します。`make build` は先にフロントエンドをビルドして埋め込みます。

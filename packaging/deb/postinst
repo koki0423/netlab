@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = configure ]; then
+    if ! getent group netlab-socket >/dev/null; then
+        addgroup --system netlab-socket
+    fi
+    if ! getent group netlab-web >/dev/null; then
+        addgroup --system netlab-web
+    fi
+    if ! getent passwd netlab-agent >/dev/null; then
+        adduser --system --ingroup netlab-socket --no-create-home --home /nonexistent netlab-agent
+    fi
+    if ! getent passwd netlab-web >/dev/null; then
+        adduser --system --ingroup netlab-web --no-create-home --home /nonexistent netlab-web
+    fi
+    agent_uid=$(id -u netlab-agent)
+    web_uid=$(id -u netlab-web)
+    socket_gid=$(getent group netlab-socket | cut -d: -f3)
+    web_gid=$(getent group netlab-web | cut -d: -f3)
+    if [ "$agent_uid" -eq 0 ] || [ "$web_uid" -eq 0 ] || [ "$agent_uid" -eq "$web_uid" ] ||
+       [ "$socket_gid" -eq 0 ] || [ "$web_gid" -eq 0 ]; then
+        echo 'NetLab requires separate non-root service accounts and non-root groups.' >&2
+        exit 1
+    fi
+    for account in netlab-web netlab-agent; do
+        if ! id -Gn "$account" | tr ' ' '\n' | grep -Fxq netlab-socket; then
+            adduser "$account" netlab-socket
+        fi
+    done
+
+    config=/etc/netlab/netlab.yaml
+    if [ -z "${2:-}" ] && [ ! -e "$config" ] && [ ! -L "$config" ]; then
+        # Prefer the IPv4 default, then IPv6. A host without a default route
+        # starts in observation mode until the operator selects its interfaces.
+        management=$({ ip -o -4 route show default; ip -o -6 route show default; } |
+            awk '{for (i=1; i<NF; i++) if ($i=="dev") {print $(i+1); exit}}')
+        case "$management" in ''|*[!a-zA-Z0-9_.:-]*) management=lo ;; esac
+        tmp=$(mktemp /etc/netlab/.netlab.yaml.XXXXXX)
+        trap 'rm -f -- "$tmp"' EXIT
+        sed -e "s/^management_interface:.*/management_interface: \"$management\"/" \
+            -e "s/^agent_uid:.*/agent_uid: $agent_uid/" \
+            -e "s/^web_uid:.*/web_uid: $web_uid/" \
+            -e "s/^socket_gid:.*/socket_gid: $socket_gid/" \
+            -e 's|^database:.*|database: "/var/lib/netlab/netlab.db"|' \
+            -e 's|^  database:.*|  database: "/var/lib/netlab/netlab-experiments.db"|' \
+            /usr/share/netlab/netlab.example.yaml > "$tmp"
+        chmod 0644 "$tmp"
+        mv -- "$tmp" "$config"
+        trap - EXIT
+    fi
+fi
+
+#DEBHELPER#
