@@ -1,0 +1,27 @@
+[Unit]
+Description=NetLab read-only network observation agent
+After=network.target
+
+[Service]
+Type=simple
+User=netlab-agent
+Group=netlab-socket
+RuntimeDirectory=netlab
+RuntimeDirectoryMode=0750
+ExecStart=/usr/local/bin/netlab-agent -config /etc/netlab/netlab.yaml
+Restart=on-failure
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

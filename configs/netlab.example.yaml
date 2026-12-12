@@ -1,0 +1,24 @@
+listen: "127.0.0.1:8080"
+management_interface: "eth0"
+sampling_interval_ms: 1000
+max_delay_ms: 10000
+max_limit_packets: 1000000
+agent_socket: "/run/netlab/agent.sock"
+agent_uid: 1001
+web_uid: 1002
+socket_gid: 1003
+database: "netlab.db"
+experiments:
+  # Keep records separate from authentication and the agent recovery journal.
+  database: "netlab-experiments.db"
+  retention_days: 30
+  max_bytes: 1073741824
+# Enabled by default; control waits for these safeguards and CAP_NET_ADMIN.
+control:
+  enabled: true
+  management_physically_separated: false
+  allowed_interfaces: []
+  journal_directory: "/var/lib/netlab-agent"
+flow:
+  # Requires explicitly allowed NICs, management separation and CAP_NET_RAW.
+  enabled: false

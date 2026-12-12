@@ -1,0 +1,10 @@
+# Optional on Ubuntu systems restricting unprivileged user namespaces.
+# This keeps the agent's prior unconfined access and permits user namespaces
+# for this executable only. Review before loading on an AppArmor-managed host.
+abi <abi/5.0>,
+include <tunables/global>
+
+profile netlab-agent /usr/local/bin/netlab-agent flags=(unconfined) {
+  userns,
+  @{exec_path} mr,
+}

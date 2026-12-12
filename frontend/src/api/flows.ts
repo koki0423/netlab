@@ -1,0 +1,11 @@
+export type FlowKey={interface:string;source:string;destination:string;source_port:number;destination_port:number;protocol:string;direction:string};
+export type FlowSnapshot={status:string;target:string;secondary_target?:string;mode:string;started_ms:number;ended_ms?:number;expires_ms:number;error?:string;tracked_flows:number;counters:{observed:string;accounted:string;unsupported:string;truncated:string;capacity_drops:string;ignored_outgoing:string;capture_packets:string;capture_drops:string;capture_stats_available:boolean};flows:{key:FlowKey;packets:string;bytes:string}[]};
+function csrf(){return document.cookie.split('; ').find(v=>v.startsWith('netlab_csrf='))?.slice('netlab_csrf='.length)??'';}
+async function request(path:string,init?:RequestInit):Promise<FlowSnapshot>{const r=await fetch(path,init);if(!r.ok){let message=`フロー監視を利用できません (${r.status})`;try{const body=await r.json() as {error?:{message?:string}};message=body.error?.message??message;}catch{/* keep status */}throw new Error(message);}return r.json() as Promise<FlowSnapshot>;}
+export const flowStatus=()=>request('/api/v1/flows');
+export const startFlow=(target:string,secondary_target:string,mode:string,duration_seconds:number)=>request('/api/v1/flows/start',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()},body:JSON.stringify({target,secondary_target,mode,duration_seconds})});
+export const stopFlow=()=>request('/api/v1/flows/stop',{method:'POST',headers:{'X-CSRF-Token':csrf()}});
+export type TCPSnapshot={timestamp_ms:number;scope:'host';status:'available'|'partial'|'unavailable';total:number;truncated:boolean;error?:string;connections:{local:string;remote:string;interface_index:number;state:number;rtt_ms:number|null;total_retrans:number|null}[]};
+export async function tcpStatus():Promise<TCPSnapshot>{const r=await fetch('/api/v1/tcp');if(!r.ok)throw new Error('TCP 観測を取得できません。');return r.json() as Promise<TCPSnapshot>;}
+export type SystemSnapshot={timestamp_ms:number;status:string;source:string;cpus:{name:string;utilization_pct:number|null;softirq_pct:number|null}[];memory_total_bytes:string|null;memory_available_bytes:string|null};
+export async function systemStatus():Promise<SystemSnapshot>{const r=await fetch('/api/v1/system');if(!r.ok)throw new Error('ホスト負荷を取得できません。');return r.json() as Promise<SystemSnapshot>;}

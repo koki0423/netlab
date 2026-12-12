@@ -1,0 +1,29 @@
+[Unit]
+Description=NetLab Web API and UI
+Wants=netlab-agent.service
+After=netlab-agent.service
+
+[Service]
+Type=simple
+User=netlab-web
+Group=netlab-web
+SupplementaryGroups=netlab-socket
+StateDirectory=netlab
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/netlab-web -config /etc/netlab/netlab.yaml
+Restart=on-failure
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

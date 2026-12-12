@@ -1,0 +1,12 @@
+.topology-scroll { overflow-x: auto; }
+.topology-diagram { min-width: 590px; padding: 16px; border: 1px solid var(--mantine-color-gray-3); border-radius: 10px; }
+.topology-headings { display: grid; grid-template-columns: calc(44% + 36px) 1fr; align-items: center; }
+.topology-host-title { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.topology-bridge { width: 44%; margin-bottom: 12px; padding: 10px; border: 1px dashed var(--mantine-color-blue-5); border-radius: 8px; background: var(--mantine-color-blue-0); }
+.topology-row { display: flex; align-items: center; margin: 10px 0; }
+.topology-nic { flex: 0 0 44%; min-width: 0; padding: 10px 12px; border: 1px solid var(--mantine-color-blue-4); border-radius: 8px; background: var(--mantine-color-blue-0); overflow-wrap: anywhere; }
+.topology-link { flex: 0 0 36px; border-top: 2px solid var(--mantine-color-gray-5); }
+.topology-peers { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.topology-peer { min-width: 140px; max-width: 100%; padding: 10px 12px; border: 1px solid var(--mantine-color-grape-3); border-radius: 8px; background: white; overflow-wrap: anywhere; }
+.topology-note { white-space: pre-wrap; }
+.topology-unknown { border-style: dashed; border-color: var(--mantine-color-gray-4); color: var(--mantine-color-dimmed); }

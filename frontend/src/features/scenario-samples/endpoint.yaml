@@ -1,0 +1,23 @@
+# 端末モード: NetLab 自身の NIC の受信または送信に制御を適用します。
+# NIC_ID を対象 NIC の ID に置き換えてから検証・保存してください。
+schema_version: 1 # 現在は 1 を指定
+name: endpoint-example # シナリオ名。用途に合わせて変更
+mode: endpoint
+duration_ms: 60000 # 実行時間 (ms)。例: 60000 = 60 秒、最大 24 時間
+sampling_interval_ms: 1000 # 観測間隔 (ms)。250〜10000
+restore_on_finish: true # 終了時に開始前の状態への復旧を試みる
+events:
+  - at_ms: 0 # 開始からの経過時間 (ms)。duration_ms 未満、時刻順に並べる
+    target: NIC_ID # 対象 NIC の ID。環境に合わせて変更
+    direction: egress # egress: 送信 / ingress: 受信。省略時は egress
+    # 各イベントには profile の全項目が必要です。不要な割合は 0 にします。
+    profile:
+      delay_ms: 20 # 遅延 (ms)。0 以上、上限は環境設定に従う
+      jitter_ms: 0 # 遅延の揺らぎ (ms)。delay_ms 以下
+      loss_pct: 0 # パケット損失率 (%)。0〜100
+      duplicate_pct: 0 # パケット重複率 (%)。0〜100
+      corrupt_pct: 0 # パケット破損率 (%)。0〜100
+      reorder_pct: 0 # パケット順序入れ替え率 (%)。0〜100、0 より大きい場合は遅延が必要
+      rate_bps: null # 帯域制限 (bps)。null は制限なし、例: 10000000 = 10 Mbps
+      limit_packets: 1000 # キューの上限 (パケット数)。1 以上、上限は環境設定に従う
+# 条件を途中で変えるには、別の at_ms と完全な profile を持つイベントを追加します。

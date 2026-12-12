@@ -1,0 +1,1411 @@
+openapi: 3.1.0
+info:
+  title: NetLab API
+  version: 0.6.0-phase6-preview
+  description: 監視、通信品質制御、実験記録、試験的なシナリオ実行とフロー監視。
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /topology/peers:
+    get:
+      summary: 手動登録された対向情報の一覧
+      description: 認証済みユーザーが参照できる。実際の接続の検出結果ではない。
+      responses:
+        '200':
+          description: 最大 500 件の手動登録
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/TopologyPeer'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    post:
+      summary: 対向情報の手動登録（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TopologyPeerInput'}
+      responses:
+        '201': {description: 登録済み情報}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /topology/peers/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: 対向情報の編集（管理者、revision 必須）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/TopologyPeerInput'}
+                - {type: object, required: [revision], properties: {revision: {type: integer, minimum: 1}}}
+      responses:
+        '200': {description: 更新済み情報}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    delete:
+      summary: 対向情報の削除（管理者、revision 必須）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [revision], properties: {revision: {type: integer, minimum: 1}}}
+      responses:
+        '204': {description: 削除完了}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /users:
+    get:
+      summary: ユーザー一覧を取得（管理者）
+      responses:
+        '200': {description: 最大 1000 件のユーザーと省略の有無}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+    post:
+      summary: 閲覧者を作成（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [username, password], properties: {username: {type: string}, password: {type: string, format: password}}}
+      responses:
+        '201': {description: 作成された閲覧者}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /auth/password:
+    post:
+      summary: 自分のパスワードを変更し全セッションを終了
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [current_password, new_password], properties: {current_password: {type: string, format: password}, new_password: {type: string, format: password}}}
+      responses:
+        '204': {description: 変更完了}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /flows:
+    get:
+      summary: 期間限定フロー集計と取得損失を取得
+      description: 認証済み利用者が参照できる。取得が未設定の場合は 503。数値カウンターは 10 進文字列。
+      responses:
+        '200':
+          description: 最大 100 件のフロー、状態、取得損失と除外・集計上限のカウンター
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FlowSnapshot'}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /flows/start:
+    post:
+      summary: 許可済み NIC のフロー取得を開始（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, mode, duration_seconds]
+              properties:
+                target: {type: string, maxLength: 256}
+                secondary_target: {type: string, maxLength: 256, description: 同じ bridge のもう一方のポート。Inline のみ指定可能}
+                mode: {enum: [endpoint, inline_ingress]}
+                duration_seconds: {type: integer, minimum: 1, maximum: 300}
+      responses:
+        '202': {description: 取得開始}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /flows/stop:
+    post:
+      summary: フロー取得を停止（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 停止後の集計}
+        '403': {$ref: '#/components/responses/Error'}
+  /tcp:
+    get:
+      summary: Agent ホストの確立済み TCP 接続を観測
+      description: NIC や Inline の通信ではなくホスト単位。RTT と累積再送は取得できない場合 null。
+      responses:
+        '200': {description: 観測状態と最大 100 接続}
+        '401': {$ref: '#/components/responses/Error'}
+  /system:
+    get:
+      summary: Web ホストの CPU、softirq、メモリーを観測
+      description: CPU と softirq は直近の観測差分。初回・取得不可時は欠測。
+      responses:
+        '200': {description: ホストの観測状態と値}
+        '401': {$ref: '#/components/responses/Error'}
+  /scenarios:
+    get:
+      summary: 保存済みシナリオの一覧（本文は個別取得、1 ページ 100 件）
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200': {description: シナリオ一覧}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      summary: YAML の検証と保存（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [yaml], additionalProperties: false, properties: {yaml: {type: string}}}
+      responses:
+        '201': {description: 保存したシナリオ}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /scenarios/validate:
+    post:
+      summary: YAML と設定上限を検証（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [yaml], additionalProperties: false, properties: {yaml: {type: string}}}
+      responses:
+        '200': {description: 検証済みの定義}
+        '400': {$ref: '#/components/responses/Error'}
+  /scenarios/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: 保存済みの YAML を取得
+      responses:
+        '200': {description: シナリオ}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      summary: revision を照合して更新（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [yaml, revision], additionalProperties: false, properties: {yaml: {type: string}, revision: {type: integer, minimum: 1}}}
+      responses:
+        '200': {description: 更新後のシナリオ}
+        '409': {$ref: '#/components/responses/Error'}
+    delete:
+      summary: revision を照合して削除（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [revision], additionalProperties: false, properties: {revision: {type: integer, minimum: 1}}}
+      responses:
+        '204': {description: 削除完了}
+        '409': {$ref: '#/components/responses/Error'}
+  /scenarios/{id}/runs:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: シナリオ実行履歴（新しい順、1 ページ 100 件）
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200': {description: 実行履歴}
+    post:
+      summary: 保存済み revision を実行（管理者）
+      description: 対象の実行中実験は明示的に紐付ける。結果が不明な場合は状態を照合し、継続できなければ停止・復旧する。
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, bindings]
+              properties:
+                revision: {type: integer, minimum: 1}
+                bindings: {type: object, properties: {port_a: {type: string}, port_b: {type: string}}}
+                experiment_links: {type: object, additionalProperties: {type: string, format: uuid}, description: 対象 NIC ID と実験 ID の対応}
+      responses:
+        '202': {description: 実行を受け付け、run ID を返却}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /runs/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: 実行状態とスナップショットを取得
+      responses:
+        '200': {description: 実行状態}
+        '404': {$ref: '#/components/responses/Error'}
+  /runs/{id}/events:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: 実行イベント（1 ページ 100 件）
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200': {description: 予定・実施時刻と結果}
+  /runs/{id}/samples:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: シナリオ指定間隔の観測結果と状態（1 ページ 100 件）
+      description: 経過時間は Agent の開始壁時計を基準に Web の単調時計で計算した近似値。失敗・欠落は sampling.status で確認する。
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200':
+          description: sampling の状態・間隔・件数と samples の観測一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sampling, samples]
+                properties:
+                  sampling:
+                    type: object
+                    required: [interval_ms, status, sample_count]
+                    properties:
+                      interval_ms: {type: integer, description: 旧実行の記録がない場合は 0}
+                      status: {enum: [pending, running, complete, incomplete, failed, interrupted, not_started, unavailable]}
+                      sample_count: {type: integer, minimum: 0}
+                      error: {type: string}
+                  samples:
+                    type: array
+                    items:
+                      type: object
+                      required: [sequence, timestamp_ms, elapsed_ns, available, samples]
+                      properties:
+                        sequence: {type: integer, minimum: 1}
+                        timestamp_ms: {type: integer}
+                        elapsed_ns: {type: integer, minimum: 0}
+                        available: {type: boolean}
+                        samples: {type: array, items: {$ref: '#/components/schemas/Sample'}}
+        '404': {$ref: '#/components/responses/Error'}
+  /runs/{id}/stop:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: 実行者が停止と復旧を要求（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 停止後の Agent 状態}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /experiments:
+    get:
+      summary: 実験一覧（新しい順、1 ページ 100 件）
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200': {description: 実験一覧}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    post:
+      summary: 対象 NIC の実験記録を開始（管理者）
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, target, mode]
+              additionalProperties: false
+              properties:
+                name: {type: string, maxLength: 200}
+                target: {type: string, maxLength: 256}
+                mode: {enum: [endpoint, bridge]}
+      responses:
+        '201': {description: 記録開始}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /experiments/integrated:
+    post:
+      summary: 複数 NIC と任意のシナリオを含む実験を開始（管理者）
+      description: シナリオを実行しない場合、auto は 1〜86400 秒の記録時間が必要。シナリオの結果不明時は照合する。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, mode, targets, stop_mode]
+              additionalProperties: false
+              properties:
+                name: {type: string, maxLength: 200}
+                mode: {enum: [endpoint, bridge]}
+                targets: {type: array, minItems: 1, maxItems: 2, items: {type: string}}
+                yaml: {type: string, description: 省略または空文字列の場合は計測のみ}
+                stop_mode: {enum: [manual, auto]}
+                duration_ms: {type: integer, minimum: 0, maximum: 86400000}
+      responses:
+        '202': {description: 実験記録開始、シナリオの状態が不明な場合は照合中}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /experiments/{id}:
+    get:
+      summary: 実験詳細と指定期間の統計
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: from, in: query, schema: {type: integer, minimum: 0}, description: 開始 UTC epoch ミリ秒（包括）}
+        - {name: to, in: query, schema: {type: integer, minimum: 0}, description: 終了 UTC epoch ミリ秒（包括）}
+        - {name: target, in: query, schema: {type: string}, description: 統計対象の NIC ID。省略時は先頭の NIC}
+      responses:
+        '200': {description: 実験と統計}
+        '404': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/stop:
+    post:
+      summary: 実験記録の停止（管理者）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 停止後の実験}
+        '409': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/integrated-stop:
+    post:
+      summary: 統合実験の停止を要求し、シナリオ実行中は中止・復旧を待つ
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '202': {description: 停止要求を受け付けた}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/events:
+    get:
+      summary: 指定期間の設定イベント（時刻順、1 ページ 100 件）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: from, in: query, schema: {type: integer, minimum: 0}}
+        - {name: to, in: query, schema: {type: integer, minimum: 0}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200': {description: イベント一覧}
+        '404': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/pin:
+    post:
+      summary: 保持対象の設定・解除（管理者）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [pinned], additionalProperties: false, properties: {pinned: {type: boolean}}}
+      responses:
+        '204': {description: 更新完了}
+        '404': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/export:
+    get:
+      summary: 実験情報、統計、測定値とイベントの出力
+      description: 一貫した出力のため記録停止後に利用できる。
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: format, in: query, required: true, schema: {enum: [csv, json]}}
+        - {name: from, in: query, schema: {type: integer, minimum: 0}}
+        - {name: to, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        '200':
+          description: 指定期間の出力
+          content:
+            text/csv: {schema: {type: string}}
+            application/json: {schema: {type: object}}
+        '404': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/export/{kind}:
+    get:
+      summary: 計測またはイベントの表形式 CSV を出力
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: kind, in: path, required: true, schema: {enum: [samples, events]}}
+        - {name: from, in: query, schema: {type: integer, minimum: 0}}
+        - {name: to, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        '200': {description: CSV, content: {text/csv: {schema: {type: string}}}}
+        '409': {$ref: '#/components/responses/Error'}
+  /experiments/{id}/scenario.yaml:
+    get:
+      summary: 実験にアップロードされた YAML の取得
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: 使用された YAML, content: {application/yaml: {schema: {type: string}}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /health:
+    get:
+      summary: Web の状態。認証済みの場合は Agent の状態も返す。
+      security: []
+      responses:
+        '200':
+          description: 状態
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [web]
+                properties:
+                  web: {const: ok}
+                  agent: {enum: [ok, unavailable]}
+  /capabilities:
+    get:
+      summary: 通信品質制御の有効状態、revision、復旧状態
+      responses:
+        '200':
+          description: 状態
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tc_control_enabled]
+                properties:
+                  tc_control_enabled: {type: boolean}
+                  reason: {enum: [disabled, configuration_required, capability_required], description: 制御が利用できない理由}
+                  revision: {type: integer, minimum: 0}
+                  degraded: {type: boolean}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /auth/login:
+    post:
+      summary: ログインし、セッションと CSRF Cookie を発行
+      description: 同一 Origin の JSON リクエストのみ受け付ける。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200': {description: 認証成功。netlab_session と netlab_csrf Cookie を設定}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /auth/session:
+    get:
+      summary: 認証中ユーザー
+      responses:
+        '200':
+          description: ユーザー情報
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Error'}
+  /auth/logout:
+    post:
+      summary: セッションを無効化
+      parameters:
+        - {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+      responses:
+        '204': {description: ログアウト完了}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /interfaces:
+    get:
+      summary: 最新 NIC 一覧と派生レート
+      responses:
+        '200':
+          description: 最新の観測値
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Sample'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /interfaces/{id}:
+    get:
+      summary: NIC の最新観測値
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 最新の観測値
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sample'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /tc/{id}:
+    get:
+      summary: 許可対象 NIC の希望設定と観測 qdisc
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 現在の制御状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TargetState'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /ingress/plans:
+    post:
+      summary: 受信方向の設定をプレビュー（試験的）
+      description: 管理者と同一 Origin が必要。未対応の既存設定とは競合を拒否する。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, expected_revision, profile]
+              properties:
+                target: {type: string}
+                expected_revision: {type: integer, minimum: 0}
+                profile: {$ref: '#/components/schemas/Profile'}
+      responses:
+        '200':
+          description: 受信方向の変更プレビュー
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngressPlan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /ingress/promote-plans:
+    post:
+      summary: 確定済み受信設定を維持して送信設定を追加する
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, expected_revision, profile]
+              properties:
+                target: {type: string}
+                expected_revision: {type: integer, minimum: 0}
+                profile: {$ref: '#/components/schemas/Profile', description: 追加する送信設定}
+      responses:
+        '200':
+          description: 送信追加プレビュー
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngressPlan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /ingress/plans/{id}/apply:
+    post:
+      summary: 受信設定を適用し、期限付きの未確定操作を返す（実 NIC は自動事前検証）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngressOperation'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /ingress/operations/active:
+    get:
+      summary: 現在のユーザーの未確定受信操作
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/IngressOperation'}, {type: 'null'}]}
+  /ingress/operations/{id}:
+    get:
+      summary: 自分の受信操作の状態
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IngressOperation'}
+        '409': {$ref: '#/components/responses/Error'}
+  /ingress/operations/{id}/confirm:
+    post:
+      summary: 未確定の受信設定を確定
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 確定後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /ingress/operations/{id}/rollback:
+    post:
+      summary: 未確定の受信設定を復旧
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 復旧後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /ingress/operations/{id}/restore:
+    post:
+      summary: 確定済み受信設定を明示的に元へ戻す
+      description: 実行前に呼び出し元で確認を行う。復旧途中の失敗は degraded になる。
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 復旧後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /ingress/targets/{id}:
+    get:
+      summary: 対象に対する自分の確定済み受信設定
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/IngressOperation'}, {type: 'null'}]}
+  /duplex/plans:
+    post:
+      summary: 受信・送信を一緒に設定するプレビュー（試験機能）
+      description: 二方向は一つの操作として適用・復旧する。送信キュー長 1000 が必要。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, expected_revision, ingress, egress]
+              properties:
+                target: {type: string}
+                expected_revision: {type: integer, minimum: 0}
+                ingress: {$ref: '#/components/schemas/Profile'}
+                egress: {$ref: '#/components/schemas/Profile'}
+      responses:
+        '200':
+          description: 送受信の変更プレビュー
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplexPlan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /duplex/enable-plans:
+    post:
+      summary: 解除済み方向を再有効化するプレビュー
+      description: 最後に確定した値で再有効化し、反対方向の設定を維持する。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, expected_revision, direction]
+              properties:
+                target: {type: string}
+                expected_revision: {type: integer, minimum: 0}
+                direction: {enum: [ingress, egress]}
+      responses:
+        '200':
+          description: 再有効化プレビュー
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplexPlan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /duplex/disable-plans:
+    post:
+      summary: 送受信設定の片方向解除をプレビューする
+      description: 残る方向は維持し、取消や期限切れ時は解除前に復旧する。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, expected_revision, direction]
+              properties:
+                target: {type: string}
+                expected_revision: {type: integer, minimum: 0}
+                direction: {enum: [ingress, egress]}
+      responses:
+        '200':
+          description: 片方向解除プレビュー
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplexPlan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /duplex/plans/{id}/apply:
+    post:
+      summary: 送受信設定を適用し、期限付き未確定操作を返す
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplexOperation'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /duplex/operations/active:
+    get:
+      summary: 現在のユーザーの未確定送受信操作
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/DuplexOperation'}, {type: 'null'}]}
+  /duplex/operations/{id}:
+    get:
+      summary: 自分の送受信操作の状態
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplexOperation'}
+        '409': {$ref: '#/components/responses/Error'}
+  /duplex/operations/{id}/confirm:
+    post:
+      summary: 未確定送受信設定を確定
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 確定後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /duplex/operations/{id}/rollback:
+    post:
+      summary: 未確定送受信設定を復旧
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 復旧後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /duplex/operations/{id}/restore:
+    post:
+      summary: 確定済み送受信設定を元へ戻す
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 復旧後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /duplex/targets/{id}:
+    get:
+      summary: 対象に対する自分の確定済み送受信設定
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/DuplexOperation'}, {type: 'null'}]}
+  /bridge/plans:
+    post:
+      summary: 2 ポートの方向別設定をプレビュー（試験機能）
+      description: target は A、secondary_target は B。profile は A→B、secondary_profile は B→A。送信キュー長 1000 が必要。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, secondary_target, expected_revision, profile, secondary_profile]
+              properties:
+                target: {type: string}
+                secondary_target: {type: string}
+                expected_revision: {type: integer, minimum: 0}
+                profile: {$ref: '#/components/schemas/Profile'}
+                secondary_profile: {$ref: '#/components/schemas/Profile'}
+      responses:
+        '200':
+          description: ブリッジ変更プレビュー
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BridgePlan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /bridge/plans/{id}/apply:
+    post:
+      summary: ブリッジを適用し、期限付き未確定操作を返す
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BridgeOperation'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /bridge/operations/active:
+    get:
+      summary: 現在のユーザーの未確定ブリッジ操作
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/BridgeOperation'}, {type: 'null'}]}
+  /bridge/operations/{id}:
+    get:
+      summary: 自分のブリッジ操作の状態
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BridgeOperation'}
+        '409': {$ref: '#/components/responses/Error'}
+  /bridge/operations/{id}/confirm:
+    post:
+      summary: 未確定ブリッジを確定
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 確定後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /bridge/operations/{id}/rollback:
+    post:
+      summary: 未確定ブリッジを復旧
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 復旧後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /bridge/operations/{id}/restore:
+    post:
+      summary: 確定済みブリッジを元へ戻す
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200': {description: 復旧後の操作}
+        '409': {$ref: '#/components/responses/Error'}
+  /bridge/targets/{id}:
+    get:
+      summary: 対象ポートを含む自分の確定済みブリッジ
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/BridgeOperation'}, {type: 'null'}]}
+  /plans:
+    post:
+      summary: 送信方向の設定または無効化のプレビューを作成
+      description: 管理者と同一 Origin を要求する。plan は 30 秒間有効で単回使用。
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, expected_revision, target]
+              properties:
+                kind: {enum: [tc_update, tc_disable, tc_preflight]}
+                expected_revision: {type: integer, minimum: 0}
+                target:
+                  type: object
+                  additionalProperties: false
+                  required: [interface_id, direction]
+                  properties:
+                    interface_id: {type: string}
+                    direction: {const: egress}
+                profile: {oneOf: [{$ref: '#/components/schemas/Profile'}, {type: 'null'}], description: 'tc_update では必須。tc_disable と tc_preflight では null または省略。'}
+      responses:
+        '200':
+          description: 変更内容と警告
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Plan'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /plans/{id}/apply:
+    post:
+      summary: plan を適用する（事前検証は自動復旧する）
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      responses:
+        '200':
+          description: 未確定または再送済みの操作
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /operations:
+    get:
+      summary: Agent の最近の操作履歴（最大 100 件）
+      responses:
+        '200':
+          description: 操作一覧
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Operation'}}
+        '403': {$ref: '#/components/responses/Error'}
+  /operations/active:
+    get:
+      summary: 現在のユーザーの未確定または復旧待ち操作
+      responses:
+        '200':
+          description: 操作または null
+          content:
+            application/json:
+              schema: {oneOf: [{$ref: '#/components/schemas/Operation'}, {type: 'null'}]}
+  /operations/{id}:
+    get:
+      summary: 自分の操作の状態
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 操作状態
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /operations/{id}/confirm:
+    post:
+      summary: 確認期限内に操作を確定
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 確定後の操作
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '409': {$ref: '#/components/responses/Error'}
+  /operations/{id}/rollback:
+    post:
+      summary: 未確定操作を復旧
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      responses:
+        '200':
+          description: 復旧後の操作
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '409': {$ref: '#/components/responses/Error'}
+  /audit:
+    get:
+      summary: 最近の監査ログ（管理者、最大 100 件）
+      responses:
+        '200': {description: 監査ログ配列}
+        '403': {$ref: '#/components/responses/Error'}
+  /metrics:
+    get:
+      summary: メモリ内の最新 300 サンプル
+      responses:
+        '200':
+          description: 古い順のスナップショット
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Snapshot'}}
+        '401': {$ref: '#/components/responses/Error'}
+  /stream:
+    get:
+      summary: 認証済み WebSocket 監視ストリーム
+      description: 同一 Origin 必須。schema_version、type、sequence、timestamp、payload を含む。低速クライアントには欠落イベントと新しい snapshot を送る。
+      parameters:
+        - {name: interface, in: query, required: false, schema: {type: string}}
+      responses:
+        '101': {description: WebSocket に切り替え}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    CSRF: {name: X-CSRF-Token, in: header, required: true, schema: {type: string}}
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: netlab_session}
+  responses:
+    Error:
+      description: エラー
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message, request_id]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  request_id: {type: string}
+  schemas:
+    TopologyPeerInput:
+      type: object
+      additionalProperties: false
+      required: [interface_id, name, address, note]
+      properties:
+        interface_id: {type: string, maxLength: 256, description: 登録時に観測された NIC ID}
+        name: {type: string, maxLength: 100}
+        address: {type: string, maxLength: 128, description: 空文字または IPv4・IPv6・CIDR}
+        note: {type: string, maxLength: 500}
+        revision: {type: integer, minimum: 1, description: 更新時のみ必須}
+    TopologyPeer:
+      type: object
+      additionalProperties: false
+      required: [id, interface_id, name, address, note, revision]
+      properties:
+        id: {type: string, format: uuid}
+        interface_id: {type: string, maxLength: 256}
+        name: {type: string, maxLength: 100}
+        address: {type: string, maxLength: 128}
+        note: {type: string, maxLength: 500}
+        revision: {type: integer, minimum: 1}
+    FlowSnapshot:
+      type: object
+      required: [status, target, mode, started_ms, expires_ms, tracked_flows, counters, flows]
+      properties:
+        status: {enum: [idle, running, stopped, completed, failed]}
+        target: {type: string}
+        secondary_target: {type: string}
+        mode: {type: string}
+        started_ms: {type: integer}
+        ended_ms: {type: integer}
+        expires_ms: {type: integer}
+        error: {type: string}
+        tracked_flows: {type: integer, minimum: 0, maximum: 10000}
+        counters:
+          type: object
+          description: 数値は全て 10 進文字列。capture_stats_available は取得損失の可用性。
+          properties:
+            observed: {type: string}
+            accounted: {type: string}
+            unsupported: {type: string}
+            truncated: {type: string}
+            capacity_drops: {type: string}
+            ignored_outgoing: {type: string}
+            capture_packets: {type: string}
+            capture_drops: {type: string}
+            capture_stats_available: {type: boolean}
+        flows:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              key:
+                type: object
+                properties:
+                  interface: {type: string}
+                  source: {type: string}
+                  destination: {type: string}
+                  source_port: {type: integer}
+                  destination_port: {type: integer}
+                  protocol: {enum: [tcp, udp]}
+                  direction: {enum: [ingress, egress]}
+              packets: {type: string}
+              bytes: {type: string}
+    DuplexPlan:
+      type: object
+      required: [id, kind, target, revision, expires_at, desired, secondary_desired]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {const: duplex}
+        target: {type: string}
+        revision: {type: integer, minimum: 0}
+        expires_at: {type: string, format: date-time}
+        desired: {$ref: '#/components/schemas/Profile', description: 受信}
+        secondary_desired: {$ref: '#/components/schemas/Profile', description: 送信}
+        update_of: {type: string, format: uuid, description: 更新対象の確定済み操作}
+        disabled_direction: {enum: [ingress, egress], description: 解除対象または解除済みの方向}
+        enable_direction: {enum: [ingress, egress], description: 再有効化する方向}
+    DuplexOperation:
+      type: object
+      required: [id, plan_id, kind, status, deadline, user, target, desired, secondary_desired]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        kind: {const: duplex}
+        status: {enum: [prepared, applying, pending, confirmed, rolling_back, rolled_back, degraded]}
+        deadline: {type: string, format: date-time}
+        user: {type: string}
+        target: {type: string}
+        desired: {$ref: '#/components/schemas/Profile'}
+        secondary_desired: {$ref: '#/components/schemas/Profile'}
+        update_of: {type: string, format: uuid, description: 更新対象の確定済み操作}
+        disabled_direction: {enum: [ingress, egress], description: 解除対象または解除済みの方向}
+        enable_direction: {enum: [ingress, egress], description: 再有効化する方向}
+    BridgePlan:
+      type: object
+      required: [id, kind, target, secondary_target, revision, expires_at, desired, secondary_desired]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {const: bridge}
+        target: {type: string, description: ポート A}
+        secondary_target: {type: string, description: ポート B}
+        revision: {type: integer, minimum: 0}
+        expires_at: {type: string, format: date-time}
+        desired: {$ref: '#/components/schemas/Profile', description: A→B}
+        secondary_desired: {$ref: '#/components/schemas/Profile', description: B→A}
+        update_of: {type: string, format: uuid, description: 更新対象の確定済み操作}
+    BridgeOperation:
+      type: object
+      required: [id, plan_id, kind, status, deadline, user, target, secondary_target, desired, secondary_desired]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        kind: {const: bridge}
+        status: {enum: [prepared, applying, pending, confirmed, rolling_back, rolled_back, degraded]}
+        deadline: {type: string, format: date-time}
+        user: {type: string}
+        target: {type: string}
+        secondary_target: {type: string}
+        desired: {$ref: '#/components/schemas/Profile'}
+        secondary_desired: {$ref: '#/components/schemas/Profile'}
+        update_of: {type: string, format: uuid, description: 更新対象の確定済み操作}
+    IngressPlan:
+      type: object
+      required: [id, target, revision, expires_at, desired]
+      properties:
+        id: {type: string, format: uuid}
+        target: {type: string}
+        revision: {type: integer, minimum: 0}
+        expires_at: {type: string, format: date-time}
+        desired: {$ref: '#/components/schemas/Profile'}
+        update_of: {type: string, format: uuid, description: 更新対象の確定済み操作}
+        promotion_desired: {$ref: '#/components/schemas/Profile', description: 追加する送信設定}
+        shared_legacy: {type: boolean, description: 同じ NIC の単独送信設定を共有している場合に true}
+    IngressOperation:
+      type: object
+      required: [id, plan_id, status, deadline, user, target]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        status: {enum: [prepared, applying, pending, confirmed, rolling_back, rolled_back, degraded]}
+        deadline: {type: string, format: date-time}
+        user: {type: string}
+        target: {type: string}
+        desired: {$ref: '#/components/schemas/Profile'}
+        update_of: {type: string, format: uuid, description: 更新対象の確定済み操作}
+        promotion_desired: {$ref: '#/components/schemas/Profile', description: 追加する送信設定}
+        shared_legacy: {type: boolean, description: 同じ NIC の単独送信設定を共有している場合に true}
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [delay_ms, jitter_ms, loss_pct, duplicate_pct, corrupt_pct, reorder_pct, rate_bps, limit_packets]
+      properties:
+        delay_ms: {type: number, minimum: 0}
+        jitter_ms: {type: number, minimum: 0}
+        loss_pct: {type: number, minimum: 0, maximum: 100}
+        duplicate_pct: {type: number, minimum: 0, maximum: 100}
+        corrupt_pct: {type: number, minimum: 0, maximum: 100}
+        reorder_pct: {type: number, minimum: 0, maximum: 100}
+        rate_bps: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991, description: 'netem では 8 の倍数'}
+        limit_packets: {type: integer, minimum: 1}
+    Plan:
+      type: object
+      required: [id, revision, target, direction, previous, desired, disable, preflight, expires_at, warnings]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer}
+        target: {type: string}
+        direction: {const: egress}
+        previous: {oneOf: [{$ref: '#/components/schemas/Profile'}, {type: 'null'}]}
+        desired: {oneOf: [{$ref: '#/components/schemas/Profile'}, {type: 'null'}]}
+        disable: {type: boolean}
+        preflight: {type: boolean}
+        expires_at: {type: string, format: date-time}
+        warnings: {type: array, items: {type: string}}
+    Operation:
+      type: object
+      required: [id, plan_id, status, deadline, user, target, disable, preflight]
+      properties:
+        id: {type: string, format: uuid}
+        plan_id: {type: string, format: uuid}
+        status: {enum: [prepared, pending, confirmed, rolled_back, degraded, reconciled, verified]}
+        deadline: {type: string, format: date-time}
+        user: {type: string}
+        target: {type: string}
+        disable: {type: boolean}
+        preflight: {type: boolean}
+        message: {type: string}
+        effects: {type: array, items: {type: string}}
+    TargetState:
+      type: object
+      required: [target, revision, desired, observed_qdisc, in_sync, pending, degraded, preflight_required]
+      properties:
+        target: {type: string}
+        revision: {type: integer}
+        desired: {oneOf: [{$ref: '#/components/schemas/Profile'}, {type: 'null'}]}
+        observed_qdisc: {type: string}
+        in_sync: {type: boolean}
+        pending: {type: boolean}
+        degraded: {type: boolean}
+        preflight_required: {type: boolean}
+    User:
+      type: object
+      required: [name, role]
+      properties:
+        name: {type: string}
+        role: {enum: [admin, viewer]}
+    Counters:
+      type: object
+      description: 精度維持のため全累積値は 10 進文字列。
+      required: [rx_bytes, tx_bytes, rx_packets, tx_packets, rx_errors, tx_errors, rx_drops, tx_drops]
+      properties:
+        rx_bytes: {type: string, pattern: '^[0-9]+$'}
+        tx_bytes: {type: string, pattern: '^[0-9]+$'}
+        rx_packets: {type: string, pattern: '^[0-9]+$'}
+        tx_packets: {type: string, pattern: '^[0-9]+$'}
+        rx_errors: {type: string, pattern: '^[0-9]+$'}
+        tx_errors: {type: string, pattern: '^[0-9]+$'}
+        rx_drops: {type: string, pattern: '^[0-9]+$'}
+        tx_drops: {type: string, pattern: '^[0-9]+$'}
+    Interface:
+      type: object
+      required: [id, ifindex, name, mac, kind, mtu, state, addresses, master_ifindex, speed_bps, counters, protected_reasons]
+      properties:
+        id: {type: string}
+        ifindex: {type: integer}
+        name: {type: string}
+        mac: {type: string}
+        kind: {type: string}
+        encap_type: {type: string}
+        xdp_attached: {type: boolean}
+        wireless: {type: boolean}
+        mtu: {type: integer}
+        state: {type: string}
+        addresses: {type: array, items: {type: string}}
+        master_ifindex: {type: [integer, 'null']}
+        speed_bps: {type: [integer, 'null']}
+        counters: {oneOf: [{$ref: '#/components/schemas/Counters'}, {type: 'null'}]}
+        protected_reasons: {type: array, items: {type: string}}
+    Rates:
+      type: object
+      required: [rx_bps, tx_bps, rx_pps, tx_pps]
+      properties:
+        rx_bps: {type: [number, 'null']}
+        tx_bps: {type: [number, 'null']}
+        rx_pps: {type: [number, 'null']}
+        tx_pps: {type: [number, 'null']}
+    Sample:
+      type: object
+      required: [interface, rates]
+      properties:
+        interface: {$ref: '#/components/schemas/Interface'}
+        rates: {$ref: '#/components/schemas/Rates'}
+    Snapshot:
+      type: object
+      required: [sequence, timestamp, available, samples]
+      properties:
+        sequence: {type: integer}
+        timestamp: {type: string, format: date-time}
+        available: {type: boolean}
+        samples: {type: array, items: {$ref: '#/components/schemas/Sample'}}
